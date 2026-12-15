@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tag works — local tool</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin: 0; background: #0b0b0b; color: #e8ecef; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  header { position: sticky; top: 0; z-index: 2; background: #0b0b0b; border-bottom: 1px solid #333; padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 14px; margin: 0 12px 0 0; letter-spacing: .1em; }
+  button, select, input, textarea { font: inherit; color: inherit; background: #151515; border: 1px solid #444; padding: 4px 6px; }
+  button { cursor: pointer; } button:hover { background: #e8ecef; color: #000; }
+  button.save { border-color: #b6ff3b; color: #b6ff3b; } button.save:hover { background: #b6ff3b; color: #000; }
+  #status { color: #b6ff3b; }
+  .dim { color: #7c868c; }
+  section { padding: 14px 16px; }
+  .series-list { display: grid; gap: 6px; }
+  .series-row { display: grid; grid-template-columns: 150px 1fr 120px 2fr 30px; gap: 6px; align-items: start; }
+  .series-row textarea { height: 38px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .w { border: 1px solid #333; padding: 6px; display: grid; gap: 4px; }
+  .w.sel { border-color: #b6ff3b; }
+  .w img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; cursor: pointer; }
+  .w .row { display: flex; gap: 4px; } .w .row > * { flex: 1; min-width: 0; }
+  .w textarea { height: 34px; resize: vertical; }
+  .bulk { display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TAG WORKS</h1>
+  <span class="dim">click images to select several →</span>
+  <span class="bulk">set series <select id="bulk-series"></select> <button id="bulk-apply">apply to selected</button>
+    add tag <input id="bulk-tag" size="10" placeholder="tag"> <button id="bulk-tag-apply">add</button></span>
+  <span style="flex:1"></span>
+  <span id="status"></span>
+  <button class="save" id="save">SAVE</button>
+</header>
+
+<section>
+  <div class="dim" style="margin-bottom:6px">SERIES — id (used in links) · name · group (e.g. Paintings, or empty) · description</div>
+  <div class="series-list" id="series"></div>
+  <button id="add-series" style="margin-top:6px">+ series</button>
+</section>
+
+<section>
+  <div class="dim" style="margin-bottom:6px">WORKS — tags are comma separated</div>
+  <div class="grid" id="works"></div>
+</section>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+let works = [], series = [], dirty = false;
+const sel = new Set();
+const status = t => { $('#status').textContent = t; };
+const markDirty = () => { dirty = true; status('unsaved changes'); };
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+async function load() {
+  [works, series] = await Promise.all([fetch('../assets/works.json').then(r => r.json()), fetch('../assets/series.json').then(r => r.json())]);
+  renderSeries(); renderWorks();
+}
+
+function seriesOptions(current) {
+  return series.map(s => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.group ? s.group + ' / ' : '')}${esc(s.name)}</option>`).join('');
+}
+
+function renderSeries() {
+  $('#series').innerHTML = '';
+  series.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'series-row';
+    row.innerHTML = `<input value="${esc(s.id)}" data-k="id"><input value="${esc(s.name)}" data-k="name"><input value="${esc(s.group)}" data-k="group" placeholder="group"><textarea data-k="description" placeholder="description">${esc(s.description)}</textarea><button title="remove">✕</button>`;
+    row.querySelectorAll('[data-k]').forEach(el => el.oninput = () => {
+      const old = s.id;
+      s[el.dataset.k] = el.value;
+      if (el.dataset.k === 'id') works.forEach(w => { if (w.series === old) w.series = el.value; });
+      markDirty();
+    });
+    row.querySelectorAll('[data-k]').forEach(el => el.onchange = () => renderWorks());
+    row.querySelector('button').onclick = () => {
+      if (!confirm(`Remove series "${s.name}"? Its works become untitled.`)) return;
+      works.forEach(w => { if (w.series === s.id) w.series = 'untitled'; });
+      series.splice(i, 1); markDirty(); renderSeries(); renderWorks();
+    };
+    $('#series').appendChild(row);
+  });
+  $('#bulk-series').innerHTML = seriesOptions();
+}
+
+function renderWorks() {
+  $('#works').innerHTML = '';
+  for (const w of works) {
+    const d = document.createElement('div');
+    d.className = 'w' + (sel.has(w.id) ? ' sel' : '');
+    d.innerHTML = `<img src="../assets/thumbs/${w.id}.webp" alt="">
+      <div class="row"><span class="dim" style="flex:0 0 34px">${w.id}</span><input data-k="title" value="${esc(w.title)}" placeholder="title"><input data-k="year" value="${esc(w.year)}" placeholder="year" style="flex:0 0 52px"></div>
+      <select data-k="series">${seriesOptions(w.series)}</select>
+      <input data-k="tags" value="${esc((w.tags || []).join(', '))}" placeholder="tags, comma separated">
+      <input data-k="medium" value="${esc(w.medium)}" placeholder="medium">
+      <textarea data-k="description" placeholder="description">${esc(w.description)}</textarea>`;
+    d.querySelector('img').onclick = () => { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); d.classList.toggle('sel'); };
+    d.querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => {
+      w[el.dataset.k] = el.dataset.k === 'tags' ? el.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean) : el.value;
+      markDirty();
+    });
+    $('#works').appendChild(d);
+  }
+}
+
+$('#add-series').onclick = () => { series.push({ id: 'new-series', name: 'New series', group: '', description: '' }); markDirty(); renderSeries(); };
+$('#bulk-apply').onclick = () => { const v = $('#bulk-series').value; works.forEach(w => { if (sel.has(w.id)) w.series = v; }); sel.clear(); markDirty(); renderWorks(); };
+$('#bulk-tag-apply').onclick = () => {
+  const t = $('#bulk-tag').value.trim().toLowerCase(); if (!t) return;
+  works.forEach(w => { if (sel.has(w.id)) w.tags = [...new Set([...(w.tags || []), t])]; });
+  sel.clear(); markDirty(); renderWorks();
+};
+$('#save').onclick = async () => {
+  try {
+    for (const [url, data] of [['/api/series', series], ['/api/works', works]]) {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      if (!r.ok) throw new Error(r.status);
+    }
+    dirty = false; status('saved ✓ ' + new Date().toLocaleTimeString());
+  } catch (e) {
+    status('could not save — start the site with: python3 tools/serve.py');
+  }
+};
+load();
+</script>
+</body>
+</html>

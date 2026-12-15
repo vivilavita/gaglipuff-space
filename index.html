@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deniz Cagli</title>
+<meta name="description" content="Deniz Cagli — artworks, scans and other thoughts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="theme-a">
+<canvas id="scene"></canvas>
+<svg id="links" aria-hidden="true"></svg>
+<div id="trackers" aria-hidden="true"></div>
+
+<!-- top bar -->
+<header id="topbar">
+  <a href="#/" class="brand">
+    <span class="brand-name" data-decode="DENIZ CAGLI">DENIZ CAGLI</span>
+    <span class="brand-sub">SCAN.SYS v1.03 · denizcagli.space</span>
+  </a>
+  <nav>
+    <a href="#/works" class="btn">WORKS</a>
+    <a href="#/about" class="btn">ABOUT</a>
+    <a href="#/contact" class="btn">CONTACT</a>
+  </nav>
+</header>
+
+<!-- side readout -->
+<aside id="readout" class="panel">
+  <div class="panel-title">OBJECTS DETECTED</div>
+  <ul id="detected"></ul>
+  <div class="panel-title">TELEMETRY</div>
+  <pre id="telemetry"></pre>
+</aside>
+
+<!-- bottom controls -->
+<footer id="controls">
+  <div class="group" id="style-buttons"><span class="dim">STYLE</span></div>
+  <div class="group" id="scan-buttons"></div>
+  <div class="group">
+    <button class="btn" id="btn-solid" title="Load the full textured scan">SOLID</button>
+    <button class="btn" id="btn-glitch" title="Glitch the scan">GLITCH</button>
+  </div>
+  <div class="group right">
+    <span id="discovered">DISCOVERED 00/00</span>
+    <button class="btn hot" id="btn-dream" title="Jump to a random artwork">DREAM JUMP ↯</button>
+  </div>
+</footer>
+
+<!-- loader -->
+<div id="loader">
+  <pre id="loader-log"></pre>
+  <div id="loader-bar"><span></span></div>
+</div>
+
+<!-- artwork viewer -->
+<section id="viewer" class="overlay" hidden>
+  <div class="viewer-head">
+    <span id="viewer-label"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="viewer-random">RANDOM ↯</button>
+    <button class="btn" id="viewer-close">CLOSE ✕</button>
+  </div>
+  <div id="stage">
+    <div id="frame">
+      <img id="img-a" alt="">
+      <img id="img-b" alt="" hidden>
+      <div id="portals"></div>
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    </div>
+  </div>
+  <div class="viewer-foot" id="viewer-foot">HINT: the boxes inside a painting are doors. Click one.</div>
+</section>
+
+<!-- pages -->
+<section id="page-works" class="overlay page" hidden>
+  <div class="page-head"><span>INDEX / ALL WORKS</span><span class="spacer"></span><a class="btn" href="#/">CLOSE ✕</a></div>
+  <div id="works-filters"></div>
+  <div id="works-info"></div>
+  <div id="works-grid"></div>
+</section>
+
+<section id="page-about" class="overlay page" hidden>
+  <div class="page-head"><span>SUBJECT PROFILE</span><span class="spacer"></span><a class="btn" href="#/">CLOSE ✕</a></div>
+  <div class="profile">
+    <div class="profile-photo track-box"><span class="tag">id: 00 · SUBJECT</span><div class="placeholder">[ YOUR PHOTO OR SELF-SCAN HERE ]</div></div>
+    <div class="profile-data">
+      <h1>DENIZ CAGLI</h1>
+      <table>
+        <tr><th>ROLE</th><td>artist</td></tr>
+        <tr><th>MEDIUM</th><td>digital painting · collage · 3D scans</td></tr>
+        <tr><th>LOCATION</th><td>[ EDIT ]</td></tr>
+        <tr><th>STATUS</th><td><span class="blink">●</span> active</td></tr>
+      </table>
+      <p class="bio">[ EDIT: a few sentences about you, what you make and why. ]</p>
+      <div class="panel-title">LOG</div>
+      <ul class="log">
+        <li>2024 — Prohibited soul</li>
+        <li>2024 — Özlük hakkı</li>
+        <li>2022 — Birth</li>
+        <li>[ EDIT: exhibitions, education, publications ]</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="page-contact" class="overlay page" hidden>
+  <div class="page-head"><span>SEND SIGNAL</span><span class="spacer"></span><a class="btn" href="#/">CLOSE ✕</a></div>
+  <div class="contact">
+    <p>&gt; open channel for commissions, collaborations and strange ideas.</p>
+    <p><span class="k">MAIL</span> <a href="mailto:hello@denizcagli.space">hello@denizcagli.space</a> <span class="dim">[ EDIT ]</span></p>
+    <p><span class="k">INSTAGRAM</span> <a href="#" rel="noopener">@[ EDIT ]</a></p>
+    <p class="dim">&gt; awaiting transmission<span class="caret">_</span></p>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
