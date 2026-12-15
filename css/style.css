@@ -192,3 +192,29 @@ nav { display: flex; gap: 6px; }
 #works-info h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: .08em; font-weight: 600; }
 #works-info p { margin: 0; max-width: 70ch; color: var(--dim); }
 .work-tile .series { font-size: 9.5px; margin-top: 1px; }
+
+/* ---------- series chooser (main view) ---------- */
+#series-nav { position: fixed; top: 86px; left: 18px; width: 270px; z-index: 4; }
+#series-list { list-style: none; margin: 0; padding: 0; }
+#series-list li { display: flex; align-items: baseline; gap: 6px; padding: 1px 0; }
+#series-list li.sub { padding-left: 14px; }
+#series-list li.sub::before { content: '└'; color: var(--dim); }
+#series-list button { all: unset; cursor: pointer; letter-spacing: .04em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#series-list li:not(.sub) button { text-transform: uppercase; }
+#series-list button:hover { color: var(--acid); }
+#series-list li.on button { background: var(--fg); color: #000; padding: 0 4px; }
+#series-list .n { color: var(--dim); font-size: 10px; }
+#series-list a { margin-left: auto; color: var(--dim); font-size: 9.5px; text-decoration: none; opacity: 0; }
+#series-list li:hover a, #series-list li.on a { opacity: 1; }
+#series-list a:hover { color: var(--acid); }
+#about-series ul { list-style: none; padding-left: 16px; margin: 2px 0; }
+#about-series a { color: inherit; }
+.theme-c #series-list li.on button { background: #1626ff; color: #fff; }
+.theme-c #series-list button:hover, .theme-c #series-list a:hover { color: #1626ff; }
+@media (max-width: 760px) {
+  #series-nav { top: 64px; left: 10px; right: 10px; width: auto; }
+  #series-nav .panel-title { display: none; }
+  #series-list { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  #series-list li.sub { display: none; }
+  #series-list a { display: none; }
+}

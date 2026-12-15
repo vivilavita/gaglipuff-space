@@ -34,6 +34,12 @@
   </nav>
 </header>
 
+<!-- series chooser (left) -->
+<nav id="series-nav" class="panel" aria-label="Series">
+  <div class="panel-title">SERIES</div>
+  <ul id="series-list"></ul>
+</nav>
+
 <!-- side readout -->
 <aside id="readout" class="panel">
   <div class="panel-title">OBJECTS DETECTED</div>
@@ -97,18 +103,15 @@
       <h1>DENIZ CAGLI</h1>
       <table>
         <tr><th>ROLE</th><td>artist</td></tr>
-        <tr><th>MEDIUM</th><td>digital painting · collage · 3D scans</td></tr>
-        <tr><th>LOCATION</th><td>[ EDIT ]</td></tr>
+        <tr><th>MEDIUM</th><td>digital painting · collage · mixed media</td></tr>
+        <tr><th>LOCATION</th><td>Helsinki, Finland</td></tr>
         <tr><th>STATUS</th><td><span class="blink">●</span> active</td></tr>
       </table>
-      <p class="bio">[ EDIT: a few sentences about you, what you make and why. ]</p>
-      <div class="panel-title">LOG</div>
-      <ul class="log">
-        <li>2024 — Prohibited soul</li>
-        <li>2024 — Özlük hakkı</li>
-        <li>2022 — Birth</li>
-        <li>[ EDIT: exhibitions, education, publications ]</li>
-      </ul>
+      <p class="bio">Deniz Cagli is a mixed-media artist based in Helsinki, working with ever-changing patterns that
+        examine post-colonial and authoritarian landscapes and their effects on individuals, systems and nature,
+        while finding her reflections of the folk myths of Anatolia and Asia.</p>
+      <div class="panel-title">WORKS</div>
+      <ul class="log" id="about-series"><!-- filled from assets/series.json --></ul>
     </div>
   </div>
 </section>

@@ -67,6 +67,8 @@ async function boot() {
   const order = shuffle(works.map(w => w.id), 11);
   scans.forEach((s, i) => { s.works = order.slice(i * ANCHORS_PER_SCAN, (i + 1) * ANCHORS_PER_SCAN); });
 
+  buildSeriesNav();
+  buildAboutSeries();
   buildScanButtons();
   initViewer();
   updateDiscovered();
@@ -275,10 +277,69 @@ function updateDiscovered() {
   $('#discovered').textContent = `DISCOVERED ${String(state.seen.size).padStart(2, '0')}/${state.works.length}`;
 }
 $('#btn-dream').onclick = () => {
-  const unseen = state.works.filter(w => !isSeen(w.id));
-  const pool = unseen.length ? unseen : state.works;
+  const all = focusWorks();
+  const unseen = all.filter(w => !isSeen(w.id));
+  const pool = unseen.length ? unseen : all;
   openWork(pool[(Math.random() * pool.length) | 0].id);
 };
+
+// ------------------------------------------------------------ series chooser
+// Top level = series without a group, plus one entry per group (Paintings) with its sub-series under it.
+let focus = { key: '', ids: null };   // ids: series ids shown in the 3D view, null = all
+
+function seriesTree() {
+  const used = state.series.filter(s => state.works.some(w => w.series === s.id));
+  const out = [];
+  for (const s of used) {
+    if (!s.group) { out.push({ key: s.id, name: s.name, ids: [s.id], href: `#/works/${s.id}` }); continue; }
+    let g = out.find(o => o.group === s.group);
+    if (!g) { g = { key: `group:${s.group}`, group: s.group, name: s.group, ids: [], href: `#/works/group:${encodeURIComponent(s.group)}`, subs: [] }; out.push(g); }
+    g.ids.push(s.id);
+    g.subs.push({ key: s.id, name: s.name, ids: [s.id], href: `#/works/${s.id}` });
+  }
+  for (const o of out) o.n = state.works.filter(w => o.ids.includes(w.series)).length;
+  for (const o of out) for (const c of o.subs || []) c.n = state.works.filter(w => w.series === c.key).length;
+  return out;
+}
+
+const focusWorks = () => focus.ids ? state.works.filter(w => focus.ids.includes(w.series)) : state.works;
+
+function buildSeriesNav() {
+  const ul = $('#series-list');
+  const item = (e, sub = false) => {
+    const li = document.createElement('li');
+    li.className = sub ? 'sub' : '';
+    li.dataset.key = e.key;
+    li.innerHTML = `<button type="button" title="${e.name}">${e.name}</button><span class="n">${e.n}</span><a href="${e.href}" title="See all ${e.name} works">GRID→</a>`;
+    li.querySelector('button').onclick = () => setFocus(e.key, e.ids);
+    ul.appendChild(li);
+  };
+  item({ key: '', name: 'ALL', n: state.works.length, ids: null, href: '#/works' });
+  for (const e of seriesTree()) { item(e); (e.subs || []).forEach(c => item(c, true)); }
+  markFocus();
+}
+
+function markFocus() {
+  document.querySelectorAll('#series-list li').forEach(li => li.classList.toggle('on', li.dataset.key === focus.key));
+}
+
+/** Pin works from the chosen series onto the scans (each scan gets a different slice). */
+function setFocus(key, ids) {
+  focus = { key, ids };
+  markFocus();
+  const pool = shuffle(focusWorks().map(w => w.id), 11);
+  state.scans.forEach((s, i) => {
+    const n = Math.min(ANCHORS_PER_SCAN, pool.length);
+    s.works = Array.from({ length: n }, (_, k) => pool[(i * ANCHORS_PER_SCAN + k) % pool.length]);
+  });
+  if (current >= 0 && !busy) buildAnchors(state.scans[current]);
+}
+
+function buildAboutSeries() {
+  $('#about-series').innerHTML = seriesTree().map(e =>
+    `<li><a href="${e.href}">${e.name}</a> <span class="dim">· ${e.n}</span>${e.subs ? `<ul>${e.subs.map(c =>
+      `<li><a href="${c.href}">${c.name}</a> <span class="dim">· ${c.n}</span></li>`).join('')}</ul>` : ''}</li>`).join('');
+}
 
 // ------------------------------------------------------------ pages + routing
 // Works page: filter by series (Paintings has sub-series) and by tag. URL: #/works/<series-id or tag:name>
