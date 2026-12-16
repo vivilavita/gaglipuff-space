@@ -5,8 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const VERT = /* glsl */`
-uniform float uTime, uAssemble, uSize, uSweep, uReveal, uGlitch, uPixelRatio, uDim, uMode;
-uniform vec3 uSweepColor;
+uniform float uTime, uAssemble, uSize, uSweep, uReveal, uGlitch, uPixelRatio, uDim, uMode, uTone;
+uniform vec3 uSweepColor, uToneA, uToneB, uToneC;
 attribute vec3 aColor;
 attribute vec4 aRand;
 varying vec3 vColor;
@@ -33,9 +33,13 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float visible = step(aRand.w, uReveal);
-  float modeSize = uMode > 0.5 && uMode < 1.5 ? 1.9 : (uMode > 1.5 ? 1.15 : 1.0);
+  float modeSize = uMode > 0.5 && uMode < 1.5 ? 1.9 : (uMode > 2.5 ? 2.2 : (uMode > 1.5 ? 1.15 : 1.0));
   gl_PointSize = visible * uSize * modeSize * uPixelRatio * (1.0 + sw * 2.0) / max(-mv.z, 0.05);
   vec3 c = aColor * 1.12;
+  // tone: map brightness onto a three-colour palette (dark → mid → light)
+  float lum = dot(aColor, vec3(0.299, 0.587, 0.114));
+  vec3 toned = lum < 0.5 ? mix(uToneA, uToneB, lum * 2.0) : mix(uToneB, uToneC, lum * 2.0 - 1.0);
+  c = mix(c, toned, uTone);
   c = mix(c, uSweepColor, sw * 0.9);
   c = mix(c, vec3(1.0, 0.18, 0.39), g * 0.65);
   vColor = c;
@@ -48,7 +52,10 @@ varying vec3 vColor;
 varying float vAlpha;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
-  if ((uMode < 0.5 || uMode > 1.5) && dot(c, c) > 0.25) discard;
+  float d = dot(c, c);
+  if ((uMode < 0.5 || uMode > 1.5) && d > 0.25) discard;
+  // ring mode: hollow circles
+  if (uMode > 2.5 && d < 0.09) discard;
   gl_FragColor = vec4(vColor, vAlpha);
 }`;
 
@@ -71,6 +78,7 @@ export class ScanScene {
       uTime: { value: 0 }, uAssemble: { value: 0 }, uSize: { value: 4.5 }, uSweep: { value: -2 },
       uReveal: { value: 0 }, uGlitch: { value: 0 }, uPixelRatio: { value: this.renderer.getPixelRatio() }, uDim: { value: 1 },
       uMode: { value: 0 }, uSweepColor: { value: new THREE.Color(0xb6ff3b) },
+      uTone: { value: 0 }, uToneA: { value: new THREE.Color(0) }, uToneB: { value: new THREE.Color(0x808080) }, uToneC: { value: new THREE.Color(0xffffff) },
     };
     this.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: true });
     this.points = null;
@@ -135,7 +143,7 @@ export class ScanScene {
   }
 
   /** Pick n well-spread points on the cloud to pin tracking boxes to. */
-  pickAnchors(n) {
+  pickAnchors(n, limit = 0.92) {
     const { positions, count } = this.cloud;
     const cand = [];
     for (let i = 0; i < 2500; i++) {
@@ -143,7 +151,7 @@ export class ScanScene {
       cand.push(new THREE.Vector3(positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2]));
     }
     // keep away from the outer 8% so boxes sit on the subject, not on stray edge points
-    const inner = cand.filter(v => Math.abs(v.x) < 0.92 && Math.abs(v.z) < 0.92);
+    const inner = cand.filter(v => Math.abs(v.x) < limit && Math.abs(v.z) < limit);
     const pool = inner.length > n * 4 ? inner : cand;
     const out = [pool[0]];
     while (out.length < n) {
@@ -225,10 +233,12 @@ export class ScanScene {
     this.onFrame(t);
   }
 
-  setLook({ bg, mode, sweep }) {
+  setLook({ bg, mode, sweep, tone }) {
     this.renderer.setClearColor(bg, 1);
     this.uniforms.uMode.value = mode;
     this.uniforms.uSweepColor.value.set(sweep);
+    this.uniforms.uTone.value = tone ? 1 : 0;
+    if (tone) { this.uniforms.uToneA.value.set(tone[0]); this.uniforms.uToneB.value.set(tone[1]); this.uniforms.uToneC.value.set(tone[2]); }
   }
 
   /** Glide the camera close to a point, remembering where it was. */

@@ -15,7 +15,11 @@
   .dim { color: #7c868c; }
   section { padding: 14px 16px; }
   .series-list { display: grid; gap: 6px; }
-  .series-row { display: grid; grid-template-columns: 150px 1fr 120px 2fr 30px; gap: 6px; align-items: start; }
+  .series-row { display: grid; grid-template-columns: 150px 1fr 110px 40px 190px 2fr 30px; gap: 6px; align-items: start; }
+  .series-row .cv { width: 40px; height: 40px; object-fit: cover; border: 1px solid #444; }
+  .w.key { border-color: #ff2bd6; }
+  .w .row label { flex: 0 0 auto; white-space: nowrap; }
+  .w .mv { flex: 0 0 28px; padding: 2px; }
   .series-row textarea { height: 38px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
   .w { border: 1px solid #333; padding: 6px; display: grid; gap: 4px; }
@@ -38,13 +42,13 @@
 </header>
 
 <section>
-  <div class="dim" style="margin-bottom:6px">SERIES — id (used in links) · name · group (e.g. Paintings, or empty) · description</div>
+  <div class="dim" style="margin-bottom:6px">SERIES — id (used in links) · name · group (e.g. Paintings, or empty) · key image shown on the scan · description</div>
   <div class="series-list" id="series"></div>
   <button id="add-series" style="margin-top:6px">+ series</button>
 </section>
 
 <section>
-  <div class="dim" style="margin-bottom:6px">WORKS — tags are comma separated</div>
+  <div class="dim" style="margin-bottom:6px">WORKS — tags are comma separated · ★ key = shown on the scan inside its series · effect = hidden as ASCII until visitors scan it (ascii) or tune it (modulate) · ◂ ▸ = order inside its series</div>
   <div class="grid" id="works"></div>
 </section>
 
@@ -71,14 +75,19 @@ function renderSeries() {
   series.forEach((s, i) => {
     const row = document.createElement('div');
     row.className = 'series-row';
-    row.innerHTML = `<input value="${esc(s.id)}" data-k="id"><input value="${esc(s.name)}" data-k="name"><input value="${esc(s.group)}" data-k="group" placeholder="group"><textarea data-k="description" placeholder="description">${esc(s.description)}</textarea><button title="remove">✕</button>`;
+    const own = works.filter(w => w.series === s.id);
+    const cover = own.find(w => w.id === s.cover) || own.find(w => w.key) || own[0];
+    row.innerHTML = `<input value="${esc(s.id)}" data-k="id"><input value="${esc(s.name)}" data-k="name"><input value="${esc(s.group)}" data-k="group" placeholder="group">`
+      + (cover ? `<img class="cv" src="../assets/thumbs/${cover.id}.webp" alt="">` : '<span></span>')
+      + `<select data-k="cover"><option value="">(automatic)</option>${own.map(w => `<option value="${w.id}" ${w.id === s.cover ? 'selected' : ''}>${w.id} ${esc(w.title)}</option>`).join('')}</select>`
+      + `<textarea data-k="description" placeholder="description">${esc(s.description)}</textarea><button title="remove">✕</button>`;
     row.querySelectorAll('[data-k]').forEach(el => el.oninput = () => {
       const old = s.id;
       s[el.dataset.k] = el.value;
       if (el.dataset.k === 'id') works.forEach(w => { if (w.series === old) w.series = el.value; });
       markDirty();
     });
-    row.querySelectorAll('[data-k]').forEach(el => el.onchange = () => renderWorks());
+    row.querySelectorAll('[data-k]').forEach(el => el.onchange = () => { if (el.dataset.k === 'cover') renderSeries(); else renderWorks(); });
     row.querySelector('button').onclick = () => {
       if (!confirm(`Remove series "${s.name}"? Its works become untitled.`)) return;
       works.forEach(w => { if (w.series === s.id) w.series = 'untitled'; });
@@ -93,17 +102,32 @@ function renderWorks() {
   $('#works').innerHTML = '';
   for (const w of works) {
     const d = document.createElement('div');
-    d.className = 'w' + (sel.has(w.id) ? ' sel' : '');
+    d.className = 'w' + (sel.has(w.id) ? ' sel' : '') + (w.key ? ' key' : '');
     d.innerHTML = `<img src="../assets/thumbs/${w.id}.webp" alt="">
       <div class="row"><span class="dim" style="flex:0 0 34px">${w.id}</span><input data-k="title" value="${esc(w.title)}" placeholder="title"><input data-k="year" value="${esc(w.year)}" placeholder="year" style="flex:0 0 52px"></div>
       <select data-k="series">${seriesOptions(w.series)}</select>
+      <div class="row"><label><input type="checkbox" data-k="key" ${w.key ? 'checked' : ''}> ★ key</label>
+        <select data-k="effect" title="effect">${['', 'none', 'ascii', 'modulate'].map(v => `<option value="${v}" ${(w.effect || '') === v ? 'selected' : ''}>${v ? 'effect: ' + v : 'effect: automatic'}</option>`).join('')}</select>
+        <button class="mv" data-mv="-1" title="earlier in its series">◂</button><button class="mv" data-mv="1" title="later in its series">▸</button></div>
       <input data-k="tags" value="${esc((w.tags || []).join(', '))}" placeholder="tags, comma separated">
       <input data-k="medium" value="${esc(w.medium)}" placeholder="medium">
       <textarea data-k="description" placeholder="description">${esc(w.description)}</textarea>`;
     d.querySelector('img').onclick = () => { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); d.classList.toggle('sel'); };
     d.querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => {
-      w[el.dataset.k] = el.dataset.k === 'tags' ? el.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean) : el.value;
+      const k = el.dataset.k;
+      w[k] = k === 'tags' ? el.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean) : k === 'key' ? el.checked : el.value;
+      if (k === 'key') d.classList.toggle('key', el.checked);
       markDirty();
+      if (k === 'series' && el.type !== 'text') renderSeries();
+    });
+    d.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+      // swap with the previous/next work of the same series
+      const same = works.filter(x => x.series === w.series);
+      const other = same[same.indexOf(w) + Number(b.dataset.mv)];
+      if (!other) return;
+      const i = works.indexOf(w), j = works.indexOf(other);
+      [works[i], works[j]] = [works[j], works[i]];
+      markDirty(); renderWorks();
     });
     $('#works').appendChild(d);
   }

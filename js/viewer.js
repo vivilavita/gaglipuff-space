@@ -1,77 +1,153 @@
-// Artwork viewer. Each painting has a few "doors" (tracking boxes); clicking one moves to another
-// painting with a randomly chosen transition.
-import { state, markSeen, isSeen, rand } from './state.js';
+// Artwork viewer. Visitors travel through one series: the doors inside a painting lead forward
+// within that series. After the last work a window opens onto the next series.
+import { state, markSeen, isSeen, rand, seriesById, seriesWorks, seriesCover, nextSeries } from './state.js';
+import { createReveal, pickEffect, isCovered, asciiImage, setThumb } from './reveal.js';
 
 const $ = s => document.querySelector(s);
-let el, imgA, imgB, portals, label, currentId = null, animating = false;
+let el, imgA, imgB, portals, label, trail, win, currentId = null, animating = false, reveal;
 
 export const viewerOpen = () => !el.hidden;
+const work = id => state.works.find(w => w.id === id);
+const src = id => `assets/works/${id}.webp`;
+const seq = id => seriesWorks(work(id).series);
+export const seriesName = id => seriesById(id)?.name || '';
 
 export function initViewer() {
   el = $('#viewer'); imgA = $('#img-a'); imgB = $('#img-b'); portals = $('#portals'); label = $('#viewer-label');
+  trail = $('#trail'); win = $('#nextwin');
+  reveal = createReveal($('#frame'), $('#reveal'), $('#reveal-cursor'), $('#reveal-label'));
   $('#viewer-close').onclick = () => closeViewer();
+  $('#viewer-prev').onclick = () => step(-1);
+  $('#viewer-next').onclick = () => step(1);
   $('#viewer-random').onclick = () => {
-    const others = state.works.filter(w => w.id !== currentId);
+    const others = seq(currentId).filter(w => w.id !== currentId);
+    if (!others.length) return;
     const unseen = others.filter(w => !isSeen(w.id));
     const pool = unseen.length ? unseen : others;
     goTo(pool[(Math.random() * pool.length) | 0].id, { x: 50, y: 50 });
   };
+  $('#nw-enter').onclick = enterNext;
+  $('#nw-scan').onclick = () => { const id = win.dataset.series; hideWindow(); location.hash = `#/s/${id}`; };
+  addEventListener('keydown', e => {
+    if (el.hidden) return;
+    if (e.key === 'ArrowRight') step(1);
+    else if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === 'Escape') { if (!win.hidden) hideWindow(); else closeViewer(); }
+  });
+  // phones: swipe sideways for the next / previous painting (not while scanning a hidden one)
+  let sw = null;
+  const stage = $('#stage');
+  stage.addEventListener('pointerdown', e => {
+    sw = e.pointerType === 'mouse' || (reveal.active() && e.target.id === 'reveal') ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  stage.addEventListener('pointerup', e => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t;
+    sw = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 700) step(dx < 0 ? 1 : -1);
+  });
+  addEventListener('resize', () => { if (!el.hidden && !animating && reveal.active()) show(currentId); });
 }
 
 export function openWork(id, { fromRoute = false } = {}) {
   if (!fromRoute) { location.hash = `#/work/${id}`; return; }
   if (el.hidden) {
     el.hidden = false;
-    currentId = id;
-    show(id);
-    intro();
+    hideWindow();
+    imgA.style.visibility = 'hidden';   // don't flash the previous painting while this one loads
+    show(id).then(intro);
   } else if (id !== currentId) {
+    hideWindow();
     goTo(id, { x: 50, y: 50 }, { replace: false });
   }
 }
 
 export function closeViewer({ fromRoute = false } = {}) {
-  if (!fromRoute) { location.hash = '#/'; return; }
+  if (!fromRoute) {
+    const w = work(currentId);
+    location.hash = w ? `#/s/${w.series}` : '#/';
+    return;
+  }
   el.hidden = true;
+  reveal.clear();
+  hideWindow();
   currentId = null;
 }
 
-const work = id => state.works.find(w => w.id === id);
-const src = id => `assets/works/${id}.webp`;
-export const seriesName = id => state.series?.find(s => s.id === id)?.name || '';
-
-function show(id) {
-  const w = work(id);
-  currentId = id;
-  imgA.src = src(id);
-  imgA.alt = w.title;
-  const series = seriesName(w.series);
-  label.textContent = `id: ${w.id} · ${w.title}${w.year ? ' · ' + w.year : ''}${series ? ' · ' + series : ''} · ${w.hex}`;
-  markSeen(id);
-  buildPortals(id);
+function step(dir) {
+  if (animating || !currentId) return;
+  const ws = seq(currentId), i = ws.findIndex(w => w.id === currentId);
+  if (dir > 0 && i === ws.length - 1) { openWindow({ x: 50, y: 50 }); return; }
+  const t = ws[i + dir];
+  if (t) goTo(t.id, { x: dir > 0 ? 85 : 15, y: 50 });
 }
 
-/** 2–3 doors per painting at stable positions, each leading to another painting. */
+const loadImg = url => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = url; });
+
+/** Show a painting. Hidden ones get their ASCII cover drawn before the real image is put in place. */
+async function show(id) {
+  const w = work(id);
+  currentId = id;
+  let real = null;
+  try { real = await loadImg(src(id)); } catch { /* show what we can */ }
+  if (id !== currentId) return;
+  if (real && isCovered(w)) reveal.setup(real, pickEffect(w), id);
+  else reveal.clear();
+  imgA.src = src(id);
+  imgA.alt = w.title;
+  imgA.style.visibility = '';
+  const ws = seq(id), i = ws.findIndex(x => x.id === id);
+  label.innerHTML = `<b>${seriesName(w.series)}</b> · ${String(i + 1).padStart(2, '0')}/${String(ws.length).padStart(2, '0')} · ${w.title}${w.year ? ' · ' + w.year : ''} · ${w.hex}`;
+  markSeen(id);
+  buildPortals(id);
+  buildTrail(id);
+}
+
+/** One tick per work in the series, so the visitor sees how far they are. */
+function buildTrail(id) {
+  const ws = seq(id);
+  trail.innerHTML = ws.map((w, k) => `<button type="button" class="tick${w.id === id ? ' cur' : ''}${isSeen(w.id) ? ' seen' : ''}" data-id="${w.id}" title="${k + 1}/${ws.length}"></button>`).join('')
+    + `<span class="trail-end">▸ ${nextSeries(work(id).series).name}</span>`;
+  trail.querySelectorAll('.tick').forEach(b => b.onclick = () => goTo(b.dataset.id, { x: 50, y: 50 }));
+}
+
+/** Doors only lead forward within the series: always the next work, sometimes a skip ahead. */
 function buildPortals(id) {
   portals.innerHTML = '';
+  const ws = seq(id), i = ws.findIndex(w => w.id === id), ahead = ws.slice(i + 1);
   const r = rand(id);
-  const others = state.works.filter(w => w.id !== id);
-  const n = 2 + (r() < 0.5 ? 1 : 0);
+  if (!ahead.length) {
+    const ns = nextSeries(work(id).series);
+    const p = door(38, 64, 24, `END ▸ open ${ns.name}`, seriesCover(ns.id));
+    p.classList.add('end');
+    p.onclick = e => { e.stopPropagation(); openWindow({ x: 50, y: 76 }); };
+    return;
+  }
+  const dests = [{ w: ahead[0], text: `→ NEXT ${String(i + 2).padStart(2, '0')}/${ws.length}` }];
+  if (ahead.length > 1 && r() < 0.65) {
+    const j = 1 + ((r() * Math.min(3, ahead.length - 1)) | 0);
+    dests.push({ w: ahead[j], text: `⇢ SKIP TO ${String(i + 2 + j).padStart(2, '0')}/${ws.length}` });
+  }
   const used = [];
-  for (let i = 0; i < n; i++) {
+  for (const d of dests) {
     let x, y, s, tries = 0;
     do {
-      s = 9 + r() * 9; x = 6 + r() * (88 - s); y = 6 + r() * (88 - s); tries++;
-    } while (tries < 30 && used.some(u => Math.abs(u.x - x) < 20 && Math.abs(u.y - y) < 20));
+      s = 10 + r() * 8; x = 6 + r() * (88 - s); y = 6 + r() * (84 - s); tries++;
+    } while (tries < 30 && used.some(u => Math.abs(u.x - x) < 22 && Math.abs(u.y - y) < 22));
     used.push({ x, y });
-    const dest = others[(r() * others.length) | 0];
-    const p = document.createElement('div');
-    p.className = 'portal';
-    Object.assign(p.style, { left: `${x}%`, top: `${y}%`, width: `${s}%`, height: `${s}%` });
-    p.innerHTML = `<span>→ id: ${dest.id}${isSeen(dest.id) ? ' ✓' : ''}</span><img class="peek" src="assets/thumbs/${dest.id}.webp" alt="">`;
-    p.onclick = e => { e.stopPropagation(); goTo(dest.id, { x: x + s / 2, y: y + s / 2 }); };
-    portals.appendChild(p);
+    const p = door(x, y, s, `${d.text}${isSeen(d.w.id) ? ' ✓' : ''}`, d.w);
+    p.onclick = e => { e.stopPropagation(); goTo(d.w.id, { x: x + s / 2, y: y + s / 2 }); };
   }
+}
+
+function door(x, y, s, text, peekWork) {
+  const p = document.createElement('div');
+  p.className = 'portal';
+  Object.assign(p.style, { left: `${x}%`, top: `${y}%`, width: `${s}%`, height: `${s}%` });
+  p.innerHTML = `<span>${text}</span><img class="peek" alt="">`;
+  setThumb(p.querySelector('.peek'), peekWork);
+  portals.appendChild(p);
+  return p;
 }
 
 function intro() {
@@ -87,7 +163,64 @@ function scanbar(duration) {
   b.animate([{ top: '0%' }, { top: '100%' }], { duration, easing: 'linear' }).finished.then(() => b.remove());
 }
 
-// ------------------------------------------------------------ transitions
+// ------------------------------------------------------------ end of series: a window opens
+async function openWindow(origin) {
+  if (animating || !currentId) return;
+  animating = true;
+  const ns = nextSeries(work(currentId).series);
+  const cover = seriesCover(ns.id);
+  win.dataset.series = ns.id;
+  $('#nw-title').textContent = `${ns.id}.exe`;
+  $('#nw-name').textContent = ns.name;
+  $('#nw-desc').textContent = `${seriesWorks(ns.id).length} works${ns.description ? ' — ' + ns.description : ''}`;
+  setThumb($('#nw-img'), cover);
+  portals.innerHTML = '';
+  reveal.clear();
+
+  // measure where the window will sit, then draw the classic "zoom rectangles" from the door to it
+  win.hidden = false; win.style.visibility = 'hidden';
+  const to = win.getBoundingClientRect();
+  const fr = $('#frame').getBoundingClientRect();
+  const from = { x: fr.left + fr.width * origin.x / 100 - 15, y: fr.top + fr.height * origin.y / 100 - 10, w: 30, h: 20 };
+  const box = $('#zoomrects');
+  const N = 9;
+  const anims = [];
+  for (let k = 1; k <= N; k++) {
+    const t = k / N;
+    const d = document.createElement('i');
+    Object.assign(d.style, {
+      left: `${from.x + (to.left - from.x) * t}px`, top: `${from.y + (to.top - from.y) * t}px`,
+      width: `${from.w + (to.width - from.w) * t}px`, height: `${from.h + (to.height - from.h) * t}px`,
+    });
+    box.appendChild(d);
+    anims.push(d.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: 320, delay: k * 45, fill: 'both' }).finished.then(() => d.remove()));
+  }
+  $('#viewer-foot').textContent = `> end of series → opening ${ns.id}.exe`;
+  await new Promise(r => setTimeout(r, N * 45 + 120));
+  win.style.visibility = '';
+  win.animate([{ transform: 'scale(.92)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  await Promise.all(anims);
+  animating = false;
+}
+
+function hideWindow() {
+  if (!win) return;
+  win.hidden = true;
+  $('#zoomrects').innerHTML = '';
+}
+
+async function enterNext() {
+  const first = seriesWorks(win.dataset.series)[0];
+  if (!first) return;
+  await win.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 380, easing: 'ease-in' }).finished;
+  hideWindow();
+  await show(first.id);
+  intro();
+  history.replaceState(null, '', `#/work/${first.id}`);
+  dispatchEvent(new CustomEvent('series-change', { detail: first.series }));
+}
+
+// ------------------------------------------------------------ transitions between paintings
 const TRANSITIONS = {
   // dive into the door: the painting grows from that point until the next one appears inside it
   async zoom(o) {
@@ -133,7 +266,9 @@ async function goTo(id, origin, { replace = true } = {}) {
   if (animating || id === currentId) return;
   animating = true;
   portals.innerHTML = '';
-  imgB.src = src(id);
+  reveal.clear();
+  // a hidden painting arrives as ASCII; the real one is only drawn under its cover
+  imgB.src = isCovered(work(id)) ? await asciiImage(src(id), 66, 900) : src(id);
   try { await imgB.decode(); } catch { /* show anyway */ }
   imgB.hidden = false;
   const names = Object.keys(TRANSITIONS);
@@ -147,7 +282,7 @@ async function goTo(id, origin, { replace = true } = {}) {
   imgB.getAnimations().forEach(a => a.cancel());
   imgA.style.transformOrigin = imgB.style.transformOrigin = '';
   imgB.hidden = true;
-  show(id);
-  if (replace) history.replaceState(null, '', `#/work/${id}`);
   animating = false;
+  await show(id);
+  if (replace) history.replaceState(null, '', `#/work/${id}`);
 }

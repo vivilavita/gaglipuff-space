@@ -44,3 +44,35 @@ export function scramble(el, text, ms = 1000) {
     if (k < 1) requestAnimationFrame(step);
   })();
 }
+
+// ------------------------------------------------------------ series helpers
+/** Series that have at least one work, in series.json order. */
+export const leafSeries = () => (state.series || []).filter(s => state.works.some(w => w.series === s.id));
+export const seriesById = id => (state.series || []).find(s => s.id === id);
+/** Works of a series in their order in works.json. */
+export const seriesWorks = id => state.works.filter(w => w.series === id);
+/** Key image of a series: the chosen cover, else the first key work, else the first work. */
+export function seriesCover(id) {
+  const ws = seriesWorks(id);
+  const s = seriesById(id);
+  return ws.find(w => w.id === s?.cover) || ws.find(w => w.key) || ws[0];
+}
+/** Series that comes after this one (wraps around). */
+export function nextSeries(id) {
+  const all = leafSeries();
+  const i = all.findIndex(s => s.id === id);
+  return all[(i + 1) % all.length];
+}
+
+// ------------------------------------------------------------ decoded (scanned) paintings
+const DKEY = 'dc_decoded_v1';
+let decodedSaved = [];
+try { decodedSaved = JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch { /* private mode */ }
+const decoded = new Set(decodedSaved);
+export const isDecoded = id => decoded.has(id);
+export function markDecoded(id) {
+  if (decoded.has(id)) return;
+  decoded.add(id);
+  try { localStorage.setItem(DKEY, JSON.stringify([...decoded])); } catch { /* ignore */ }
+  dispatchEvent(new CustomEvent('decoded', { detail: id }));
+}

@@ -51,10 +51,15 @@ for f in files:
         "series": prev.get("series", "untitled"),
         "tags": prev.get("tags", []),
         "description": prev.get("description", ""),
+        "key": prev.get("key", False),
+        "effect": prev.get("effect", ""),
         "hex": "#%02X%02X%02X" % c,
         "w": full.width, "h": full.height,
     })
     print(wid, f, works[-1]["hex"])
 
+# keep the order set on the tagging page; new works go to the end
+order = {h: i for i, h in enumerate(old)}
+works.sort(key=lambda w: order.get(w["hash"], len(order)))
 json.dump(works, open(MANIFEST, "w"), indent=1, ensure_ascii=False)
 print(len(works), "works written")

@@ -7,7 +7,7 @@
 <meta name="description" content="Deniz Cagli — artworks, scans and other thoughts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&family=Silkscreen&family=Bungee+Shade&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 { "imports": {
@@ -34,15 +34,20 @@
   </nav>
 </header>
 
-<!-- series chooser (left) -->
-<nav id="series-nav" class="panel" aria-label="Series">
-  <div class="panel-title">SERIES</div>
-  <ul id="series-list"></ul>
-</nav>
+<!-- series strip (top): every series, so visitors can switch -->
+<nav id="strip" aria-label="Series"></nav>
+<!-- phones: one button that opens the series list -->
+<button id="series-btn" class="btn" type="button">ALL SERIES ▾</button>
+<section id="series-menu" class="overlay" hidden>
+  <div class="page-head"><span>CHOOSE A SERIES</span><span class="spacer"></span><button class="btn" id="series-menu-close" type="button">CLOSE ✕</button></div>
+  <ul id="series-menu-list"></ul>
+</section>
+<div id="swipe-hint" hidden>← swipe for other scans →</div>
+<div id="scope-info" hidden></div>
 
 <!-- side readout -->
 <aside id="readout" class="panel">
-  <div class="panel-title">OBJECTS DETECTED</div>
+  <div class="panel-title" id="detected-title">OBJECTS DETECTED</div>
   <ul id="detected"></ul>
   <div class="panel-title">TELEMETRY</div>
   <pre id="telemetry"></pre>
@@ -73,6 +78,8 @@
   <div class="viewer-head">
     <span id="viewer-label"></span>
     <span class="spacer"></span>
+    <button class="btn" id="viewer-prev" title="Previous (←)">◂</button>
+    <button class="btn" id="viewer-next" title="Next (→)">▸</button>
     <button class="btn" id="viewer-random">RANDOM ↯</button>
     <button class="btn" id="viewer-close">CLOSE ✕</button>
   </div>
@@ -80,11 +87,29 @@
     <div id="frame">
       <img id="img-a" alt="">
       <img id="img-b" alt="" hidden>
+      <canvas id="reveal" hidden></canvas>
+      <div id="reveal-cursor" hidden><span></span></div>
+      <div id="reveal-label" hidden></div>
       <div id="portals"></div>
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
     </div>
   </div>
+  <div id="trail" aria-hidden="true"></div>
   <div class="viewer-foot" id="viewer-foot">HINT: the boxes inside a painting are doors. Click one.</div>
+  <div id="zoomrects" aria-hidden="true"></div>
+  <div id="nextwin" hidden>
+    <div class="nw-bar"><span>● ● ●</span><span id="nw-title"></span></div>
+    <div class="nw-body">
+      <img id="nw-img" alt="">
+      <div>
+        <div class="dim">END OF SERIES · OPENING NEXT</div>
+        <h2 id="nw-name"></h2>
+        <p id="nw-desc" class="dim"></p>
+        <button class="btn" id="nw-enter">ENTER ▸</button>
+        <button class="btn" id="nw-scan">BACK TO SCAN</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- pages -->
